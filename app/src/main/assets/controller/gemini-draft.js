@@ -1,17 +1,22 @@
 // The native delegate is registered only for a panel opened from the video menu.
 (async () => {
   const message = value => browser.runtime.sendNativeMessage('satimod_gemini', value);
+  const newChat = () => /^\/(?:u\/\d+\/)?app\/?$/.test(location.pathname);
+  if (!newChat()) return;
   const url = await message('draft');
   if (!url) return;
 
   const selector = [
-    'rich-textarea [contenteditable="true"]',
+    'rich-textarea [contenteditable="true"]:not(.ql-clipboard)',
     '[contenteditable="true"].ql-editor[role="textbox"]',
     'input-area-v2 textarea:not([readonly]):not([disabled])',
     'rich-textarea textarea:not([readonly]):not([disabled])'
   ].join(',');
   function fill() {
-    if (!/^\/(?:u\/\d+\/)?app\/?$/.test(location.pathname)) return;
+    if (!newChat()) {
+      observer.disconnect();
+      return;
+    }
     const editor = [...document.querySelectorAll(selector)].find(el => el.getClientRects().length);
     if (!editor) return;
     observer.disconnect();

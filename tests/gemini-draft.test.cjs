@@ -30,11 +30,12 @@ async function panel(t, path = '/app', draft = video) {
 test('late Gemini composer receives one editable URL and no send action', async t => {
   const { document, events, messages } = await panel(t, '/u/0/app');
   const form = document.querySelector('form');
-  form.innerHTML = '<rich-textarea><div contenteditable="true" role="textbox"><p><br></p></div></rich-textarea>';
+  form.innerHTML = '<rich-textarea><div class="ql-clipboard" contenteditable="true"></div><div contenteditable="true" role="textbox"><p><br></p></div></rich-textarea>';
   await tick();
   const editor = form.querySelector('[role=textbox]');
   assert.equal(editor.textContent, video + ' ');
   assert.equal(document.querySelector('input').value, '');
+  assert.equal(document.querySelector('.ql-clipboard').textContent, '');
   editor.textContent = '自分で書いた質問';
   await tick();
   assert.equal(editor.textContent, '自分で書いた質問');
