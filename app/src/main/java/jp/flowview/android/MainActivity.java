@@ -75,6 +75,7 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         @Override public void onReceive(android.content.Context context, Intent intent) { usage.update(); }
     };
     private MusicPanel musicPanel;
+    private GeminiPanel geminiPanel;
     private FullscreenStatus fullscreenStatus;
     private boolean statusToggleGesture;
     private static GeckoRuntime runtime;
@@ -209,13 +210,22 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
                 if(element.type==ContextElement.TYPE_VIDEO&&isYoutube(element.baseUri))copyLink(element.baseUri);
                 else if(element.type==ContextElement.TYPE_IMAGE&&!isYoutube(element.baseUri)&&isWebLink(element.srcUri))copyLink(element.srcUri);
             }
-            @Override public void onCloseRequest(GeckoSession source){if(!main){Dialog d=auxiliaryDialogs.get(source);if(d!=null)d.dismiss();else source.close();}}
+            @Override public void onCloseRequest(GeckoSession source){
+                if (geminiPanel != null && geminiPanel.session == source) {
+                    closeGemini();
+                } else if (!main) {
+                    Dialog dialog = auxiliaryDialogs.get(source);
+                    if (dialog != null) dialog.dismiss();
+                    else source.close();
+                }
+            }
             @Override public void onCrash(GeckoSession source){if(main)alert("表示エンジンが停止しました","自動再読み込みはしません。メニューから再読み込みするか、アプリを開き直してください。");}
             @Override public void onKill(GeckoSession source){if(main)toast("メモリ不足で表示が停止しました。メニューから再読み込みできます。");}
         });
         s.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
             @Override public void onLocationChange(GeckoSession source,String url,List<GeckoSession.PermissionDelegate.ContentPermission> permissions,Boolean gesture){
                 if(main&&url!=null){if(!url.equals(currentUrl))fullscreenStatus.clearVideo();currentUrl=url;PlaybackService.setPageUrl(url);address.setText(displayOrigin(url));if(isYoutube(url))prefs.edit().putString("lastUrl",url).apply();}
+                else if(url!=null&&geminiPanel!=null&&geminiPanel.session==source)geminiPanel.setOrigin(displayOrigin(url));
                 else if(url!=null&&auxiliaryLabels.containsKey(source))auxiliaryLabels.get(source).setText("閉じる · "+displayOrigin(url));
             }
             @Override public void onCanGoBack(GeckoSession source,boolean value){if(main){canBack=value;PlaybackService.setCanGoBack(value);}}
@@ -227,14 +237,14 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
             }
             @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession source,String uri){return GeckoResult.fromValue(openAuxiliary("ページ · "+displayOrigin(uri),null,false));}
             @Override public GeckoResult<String> onLoadError(GeckoSession source,String uri,WebRequestError error){
-                if(main){progress.setVisibility(viewing.videoOnly()?View.GONE:View.INVISIBLE);toast("ページを読み込めませんでした。接続を確認し、メニューから再読み込みしてください。");}
+                if(main){progress.setVisibility(viewing.videoOnly()||geminiPanel!=null?View.GONE:View.INVISIBLE);toast("ページを読み込めませんでした。接続を確認し、メニューから再読み込みしてください。");}
                 return null; // Preserve Gecko's certificate and network error handling.
             }
         });
         s.setProgressDelegate(new GeckoSession.ProgressDelegate(){
-            @Override public void onPageStart(GeckoSession source,String url){if(main){progress.setVisibility(viewing.videoOnly()?View.GONE:View.VISIBLE);progress.setProgress(5);}}
+            @Override public void onPageStart(GeckoSession source,String url){if(main){progress.setVisibility(viewing.videoOnly()||geminiPanel!=null?View.GONE:View.VISIBLE);progress.setProgress(5);}}
             @Override public void onProgressChange(GeckoSession source,int value){if(main)progress.setProgress(value);}
-            @Override public void onPageStop(GeckoSession source,boolean success){if(main)progress.setVisibility(viewing.videoOnly()?View.GONE:View.INVISIBLE);}
+            @Override public void onPageStop(GeckoSession source,boolean success){if(main)progress.setVisibility(viewing.videoOnly()||geminiPanel!=null?View.GONE:View.INVISIBLE);}
         });
         s.setPermissionDelegate(new GeckoSession.PermissionDelegate(){
             @Override public GeckoResult<Integer> onContentPermissionRequest(GeckoSession source,ContentPermission permission){
@@ -299,9 +309,10 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
     private void setFullScreen(boolean enabled){viewing.pageFullscreen(enabled);applyPresentation();}
     private void applyPresentation(){
         fullscreen=viewing.fullscreen();boolean videoOnly=viewing.videoOnly()||isInPictureInPictureMode();
-        if(videoOnly)musicPanel.dismiss();
+        if(videoOnly){musicPanel.dismiss();dismissGemini();}
+        boolean hideChrome=videoOnly||geminiPanel!=null;
         boolean compact=isInMultiWindowMode()&&getResources().getConfiguration().screenHeightDp<540;
-        header.setVisibility(videoOnly||compact?View.GONE:View.VISIBLE);toolbar.setVisibility(videoOnly?View.GONE:View.VISIBLE);progress.setVisibility(videoOnly?View.GONE:View.INVISIBLE);
+        header.setVisibility(hideChrome||compact?View.GONE:View.VISIBLE);toolbar.setVisibility(hideChrome?View.GONE:View.VISIBLE);progress.setVisibility(hideChrome?View.GONE:View.INVISIBLE);
         // Keep SystemUI in its original portrait coordinates; rotate only our content.
         if(!isInPictureInPictureMode()&&!viewing.inPipOrEntering()){
             int orientation=isInMultiWindowMode()?ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
@@ -457,18 +468,19 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
     }
     private void menu(){
         String gesture=prefs.getBoolean("gestures",true)?"動画ジェスチャー：ON → OFF":"動画ジェスチャー：OFF → ON";
-        new MaterialAlertDialogBuilder(this).setTitle("SatiMod").setItems(new String[]{"URLを開く / 貼り付ける","動画を共有する","ページの先頭へ",gesture,"ページを再読み込みする","使い方・このアプリについて","再生の診断","再生の操作","YouTubeホームへ",fullscreenStatus.menuTitle()},(d,w)->{
+        new MaterialAlertDialogBuilder(this).setTitle("SatiMod").setItems(new String[]{"URLを開く / 貼り付ける","動画を共有する","Geminiを下半分で開く","ページの先頭へ",gesture,"ページを再読み込みする","使い方・このアプリについて","再生の診断","再生の操作","YouTubeホームへ",fullscreenStatus.menuTitle()},(d,w)->{
             switch(w){
                 case 0:openInput();break;
                 case 1:startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,currentUrl),"動画を共有"));break;
-                case 2:command("top");break;
-                case 3:prefs.edit().putBoolean("gestures",!prefs.getBoolean("gestures",true)).apply();sendSettings();break;
-                case 4:confirmReload();break;
-                case 5:about();break;
-                case 7:playbackMenu();break;
-                case 8:navigate(HOME_URL);break;
-                case 9:fullscreenStatus.toggle();break;
-                case 6:
+                case 2:openGemini();break;
+                case 3:command("top");break;
+                case 4:prefs.edit().putBoolean("gestures",!prefs.getBoolean("gestures",true)).apply();sendSettings();break;
+                case 5:confirmReload();break;
+                case 6:about();break;
+                case 8:playbackMenu();break;
+                case 9:navigate(HOME_URL);break;
+                case 10:fullscreenStatus.toggle();break;
+                case 7:
                     String report="SatiMod "+appVersion()+"\n"+PlaybackService.diagnostics()+"\n"+fullscreenStatus.diagnostics();
                     new MaterialAlertDialogBuilder(this).setTitle("再生の診断").setMessage(report).setPositiveButton("コピー",(dialog,which)->{
                         getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("SatiMod 再生診断",report));
@@ -501,7 +513,35 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         return millis==0 ? "0分" : minutes==0 ? "1分未満" : (minutes/60)+"時間 "+(minutes%60)+"分";
     }
     private void navigate(String url){if(fullscreen)leaveFullScreen();session.loadUri(url);}
+    private void openGemini() {
+        String videoUrl = GeminiPanel.videoUrl(currentUrl);
+        if (videoUrl == null) {
+            toast("YouTubeの動画を開いてから選んでください");
+            return;
+        }
+        if (geminiPanel != null) return;
+        musicPanel.dismiss();
+        geminiPanel = new GeminiPanel(ui, column, videoUrl, this::copyLink, this::closeGemini);
+        configureSession(geminiPanel.session, false);
+        geminiPanel.open(runtime, controller);
+        applyPresentation();
+    }
+
+    private void dismissGemini() {
+        if (geminiPanel == null) return;
+        GeminiPanel panel = geminiPanel;
+        geminiPanel = null;
+        panel.dismiss(column);
+    }
+
+    private void closeGemini() {
+        dismissGemini();
+        applyPresentation();
+        web.requestFocus();
+    }
+
     private void back(){
+        if(geminiPanel!=null){closeGemini();return;}
         if(musicPanel.isShowing()){musicPanel.dismiss();return;}
         if(fullscreen){leaveFullScreen();return;}if(session!=null&&canBack)session.goBack();else moveTaskToBack(true);}
     private void forward(){if(session!=null&&canForward){if(fullscreen)leaveFullScreen();session.goForward();}}
@@ -709,7 +749,7 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);String url=launchUrl(intent);if(url!=null&&session!=null)navigate(url);}
     @Override protected void onStart(){super.onStart();usage.visible(true);foreground=true;if(orientationListener!=null&&orientationListener.canDetectOrientation())orientationListener.enable();updateFullscreenStatus();PlaybackService.setUiForeground(true);if(session!=null)session.setActive(true);updateAwake();updatePipParams();}
-    @Override protected void onResume(){super.onResume();if(session!=null)session.setFocused(true);if(!isInPictureInPictureMode()&&viewing.inPipOrEntering())viewing.leftPip();applyPresentation();}
+    @Override protected void onResume(){super.onResume();if(session!=null&&(geminiPanel==null||web.hasFocus()))session.setFocused(true);if(!isInPictureInPictureMode()&&viewing.inPipOrEntering())viewing.leftPip();applyPresentation();}
     @Override protected void onStop(){usage.visible(false);super.onStop();resetFullscreenSwipe();foreground=false;if(orientationListener!=null)orientationListener.disable();fullscreenStatus.setActive(false);PlaybackService.setUiForeground(false);updateAwake();if(session!=null)session.setActive(isInPictureInPictureMode()||viewing.inPipOrEntering());}
     @Override protected void onDestroy(){
         usage.visible(false);
@@ -717,6 +757,7 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         if(orientationListener!=null)orientationListener.disable();
         fullscreenStatus.setActive(false);
         musicPanel.dismiss();
+        dismissGemini();
         for(Dialog d:new ArrayList<>(auxiliary))d.dismiss();
         runtime.getWebExtensionController().setPromptDelegate(null);
         for(WebExtension e:attachedExtensions){e.setActionDelegate(null);e.setTabDelegate(null);}
