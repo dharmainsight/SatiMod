@@ -106,3 +106,45 @@ test('PiP keeps playing past 2.2s and honors Android pause, resume and exit',asy
   w.dispatchEvent(new w.Event('pagehide'));
  }finally{w.close();}
 });
+
+test('PiP return reconciles a stale player and one center tap pauses without another retry',async()=>{
+ const {window:w}=new JSDOM('<div id="movie_player" class="html5-video-player"><video></video><button class="player-control-play-pause-icon" aria-label="動画を再生"><span></span></button><button id="next">Next</button></div>',{url:'https://m.youtube.com/watch?v=test',runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  const d=w.document,v=d.querySelector('video'),p=d.querySelector('#movie_player'),b=d.querySelector('button');
+  let handle,paused=false,pauses=0,state=2,syncs=0,nativeClicks=0,otherClicks=0;
+  const messages=[];
+  w.browser={runtime:{connectNative:()=>({onMessage:{addListener(fn){handle=fn;}},
+   onDisconnect:{addListener(){}},postMessage:m=>messages.push(m)})}};
+  Object.defineProperty(v,'paused',{get:()=>paused});
+  w.HTMLMediaElement.prototype.pause=function(){pauses++;paused=true;v.dispatchEvent(new w.Event('pause'));};
+  p.getPlayerState=()=>state;
+  p.playVideo=()=>{syncs++;state=1;};
+  b.onclick=()=>nativeClicks++;
+  d.querySelector('#next').onclick=()=>otherClicks++;
+  for(const name of ['background-play','viewport-playback','content']){
+   w.eval(require('node:fs').readFileSync(require.resolve('../app/src/main/assets/controller/'+name+'.js'),'utf8'));
+  }
+  let revision=0;
+  const mode=mode=>handle({command:'presentation',mode,revision:++revision});
+  const frame=()=>new Promise(resolve=>w.requestAnimationFrame(resolve));
+  mode('full');assert.equal(b.getAttribute('aria-label'),'動画を再生');
+  mode('pip');v.pause();assert.equal(pauses,0);
+  mode('full');await frame();
+  assert.equal(syncs,1);assert.equal(pauses,0);
+  assert.equal(b.getAttribute('aria-label'),'一時停止');
+  assert.equal(b.hasAttribute('data-flowview-pause'),true);
+  d.querySelector('#next').click();assert.equal(otherClicks,1);
+  b.querySelector('span').click();
+  assert.equal(pauses,1);assert.equal(paused,true);assert.equal(nativeClicks,0);
+  assert.equal(b.getAttribute('aria-label'),'動画を再生');
+  assert.equal(b.hasAttribute('data-flowview-pause'),false);
+  b.click();assert.equal(nativeClicks,1);
+  state=2;mode('pip');mode('full');await frame();assert.equal(syncs,1);
+  paused=false;state=1;b.setAttribute('aria-label','一時停止');
+  mode('pip');mode('full');await frame();assert.equal(syncs,1);
+  b.click();assert.equal(nativeClicks,2);
+  state=2;mode('pip');mode('full');mode('pip');await frame();assert.equal(syncs,1);
+  mode('full');w.history.pushState({},'','/watch?v=next');await frame();assert.equal(syncs,1);
+  w.dispatchEvent(new w.Event('pagehide'));
+ }finally{w.close();}
+});
