@@ -31,7 +31,7 @@
       inPip=pip;reason=kind;const duration=kind==='presentation'?2200:1200;
       target=v;href=url;source=v.currentSrc||'';until=now()+duration;attempts=previousAttempts;
       const token=generation;
-      let position=null;
+      let position=pip?v.currentTime:null;
       function valid(){
         if(token!==generation)return false;
         if(!v.isConnected||video()!==v||location()!==href||(v.currentSrc||'')!==source||v.ended||v.error){cancel();return false;}
@@ -39,7 +39,7 @@
       }
       const delays=pip?[120,1000,1800]:kind==='presentation'?[120,450,1000,1800]:[120,450,1000];
       for(const delay of delays)timers.push(schedule(()=>{
-        if(!valid()||now()>until||!v.paused||attempts>=2)return;
+        if(!valid()||now()>until||!v.paused||attempts>=(pip?1:2))return;
         attempts++;
         position=v.currentTime;
         try{
@@ -54,11 +54,17 @@
         cancel();
       },duration));
     }
+    // Only the existing, bounded PiP transition or explicit Play can own
+    // playback. Never extend the window in response to a page pause.
+    function keepPlaying(v){
+      return !!v&&inPip&&target===v&&now()<until&&v.isConnected&&video()===v&&
+        location()===href&&(v.currentSrc||'')===source&&!v.ended&&!v.error&&!v.paused;
+    }
     function pipPlay(){
       cancel();
       begin('presentation',true,true);
     }
-    return {captureLeave,pip:()=>begin('presentation',true),pipPlay,resize:()=>begin('resize'),transition:()=>begin('presentation'),cancel};
+    return {keepPlaying,captureLeave,pip:()=>begin('presentation',true),pipPlay,resize:()=>begin('resize'),transition:()=>begin('presentation'),cancel};
   }
   root.FlowViewportPlayback={create};
   if(typeof module!=='undefined')module.exports={create};
