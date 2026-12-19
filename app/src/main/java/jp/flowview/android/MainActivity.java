@@ -417,6 +417,9 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
     private PictureInPictureParams pipParams(){
         PictureInPictureParams.Builder params=new PictureInPictureParams.Builder().setAspectRatio(new Rational(16,9))
                 .setAutoEnterEnabled(!isInMultiWindowMode()&&fullscreen&&(playing||viewing.inPipOrEntering())).setSeamlessResizeEnabled(true);
+        if("pip".equals(PlaybackService.presentationMode()))
+            params.setActions(java.util.Collections.singletonList(PlaybackService.pipControl(this,playing)));
+        else params.setActions(java.util.Collections.emptyList());
         Rect bounds=new Rect();if(rotatedContent.turn()==0&&web.getGlobalVisibleRect(bounds)&&!bounds.isEmpty())params.setSourceRectHint(bounds);
         return params.build();
     }

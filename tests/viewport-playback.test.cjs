@@ -1,11 +1,11 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {create}=require('../app/src/main/assets/controller/viewport-playback.js');
-function fixture(){
+function fixture(options={}){
   let time=0,href='https://m.youtube.com/watch?v=test',selected,plays=0,reject=false;
   const timers=new Map();let id=0;
   const v={paused:false,ended:false,error:null,isConnected:true,currentTime:53,play(){plays++;if(reject)return Promise.reject(Error('blocked'));this.paused=false;return Promise.resolve();}};
   selected=v;
-  const recovery=create({video:()=>selected,location:()=>href,now:()=>time,schedule:(fn,delay)=>{timers.set(++id,{fn,at:time+delay});return id;},unschedule:i=>timers.delete(i)});
+  const recovery=create({...options,video:()=>selected,location:()=>href,now:()=>time,schedule:(fn,delay)=>{timers.set(++id,{fn,at:time+delay});return id;},unschedule:i=>timers.delete(i)});
   return {v,recovery,plays:()=>plays,reject:()=>reject=true,url:u=>href=u,replace:()=>selected={...v},tick(ms){const end=time+ms;while(true){const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;time=next[1].at;timers.delete(next[0]);next[1].fn();}time=end;}};
 }
 test('shrinking below half resumes a resize-paused video without seeking or replacing it',()=>{
@@ -77,4 +77,25 @@ test('PiP play retries are bounded and cancelled by pause or media change',()=>{
   const f=fixture();f.v.paused=true;f.recovery.pipPlay();change(f);f.tick(3000);assert.equal(f.plays(),0);
  }
  const f=fixture();f.reject();f.v.paused=true;f.recovery.pipPlay();f.tick(3000);assert.equal(f.plays(),2);
+});
+
+test('PiP waits out an immediate re-pause and verifies actual progress',()=>{
+ const calls=[],results=[];
+ const f=fixture({resume(v,pip,n){calls.push([pip,n]);v.paused=false;},onResult:(...args)=>results.push(args)});
+ f.recovery.pip();f.v.paused=true;f.tick(120);f.v.paused=true;f.tick(330);
+ assert.deepEqual(calls,[[true,1]]);assert.deepEqual(results,[]);
+ f.tick(550);assert.deepEqual(calls,[[true,1],[true,2]]);
+ f.v.currentTime+=1;f.tick(1200);assert.deepEqual(results,[[true,'pip progress']]);
+});
+test('two accepted plays followed by pause or a frozen frame are not success',()=>{
+ for(const paused of [true,false]){
+  const results=[],f=fixture({onResult:(...args)=>results.push(args)});
+  f.recovery.pip();f.v.paused=true;f.tick(120);f.v.paused=true;f.tick(880);
+  f.v.paused=paused;f.tick(1200);assert.equal(f.plays(),2);
+  assert.deepEqual(results,[[false,'pip progress']]);
+ }
+});
+test('user pause after a brief PiP resume cancels the later attempt',()=>{
+ const f=fixture();f.recovery.pip();f.v.paused=true;f.tick(120);
+ f.recovery.cancel();f.v.paused=true;f.tick(2200);assert.equal(f.plays(),1);
 });
