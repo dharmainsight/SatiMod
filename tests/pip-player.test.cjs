@@ -60,3 +60,32 @@ test('PiP traces a page pause once, passes it through and restores the original 
   watch(v);w.dispatchEvent(new w.Event('pagehide'));assert.equal(v.pause,original);
  }finally{w.close();}
 });
+
+test('PiP intercepts six page pauses before playback stops, but honors Android pause and exit',async()=>{
+ const {window:w}=new JSDOM('<video></video>',{url:'https://m.youtube.com/watch?v=test',runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  let handle,paused=false,pauses=0,plays=0;
+  const messages=[],v=w.document.querySelector('video');
+  w.browser={runtime:{connectNative:()=>({onMessage:{addListener(fn){handle=fn;}},
+    onDisconnect:{addListener(){}},postMessage:m=>messages.push(m)})}};
+  Object.defineProperty(v,'paused',{get:()=>paused});
+  w.HTMLMediaElement.prototype.pause=function(){paused=true;pauses++;};
+  w.HTMLMediaElement.prototype.play=function(){paused=false;plays++;return Promise.resolve();};
+  for(const name of ['background-play','viewport-playback','content']){
+   w.eval(require('node:fs').readFileSync(require.resolve('../app/src/main/assets/controller/'+name+'.js'),'utf8'));
+  }
+  handle({command:'presentation',mode:'full',revision:1});
+  handle({command:'preparePip'});
+  handle({command:'presentation',mode:'pip',revision:2});
+  for(let i=0;i<6;i++)v.pause();
+  assert.equal(messages.filter(m=>m.signal==='page pause suppressed').length,6);
+  assert.equal(pauses,0);assert.equal(plays,0);assert.equal(paused,false);
+  handle({command:'pause'});assert.equal(paused,true);assert.equal(pauses,1);
+  handle({command:'preparePipPlay',revision:2});v.play();v.pause();assert.equal(paused,false);
+  handle({command:'cancelPlaybackRecovery'});v.pause();assert.equal(paused,true);
+  handle({command:'play'});v.pause();assert.equal(paused,false);
+  handle({command:'presentation',mode:'full',revision:3});v.pause();assert.equal(paused,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  w.dispatchEvent(new w.Event('pagehide'));
+ }finally{w.close();}
+});

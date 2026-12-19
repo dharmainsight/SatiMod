@@ -76,23 +76,29 @@ test('PiP play retries are bounded and cancelled by pause or media change',()=>{
  for(const change of [f=>f.recovery.cancel(),f=>f.replace(),f=>f.v.currentSrc='other',f=>f.v.ended=true]){
   const f=fixture();f.v.paused=true;f.recovery.pipPlay();change(f);f.tick(3000);assert.equal(f.plays(),0);
  }
- const f=fixture();f.reject();f.v.paused=true;f.recovery.pipPlay();f.tick(3000);assert.equal(f.plays(),2);
+ const f=fixture();f.reject();f.v.paused=true;f.recovery.pipPlay();f.tick(3000);assert.equal(f.plays(),1);
 });
 
-test('PiP waits out an immediate re-pause and verifies actual progress',()=>{
- const calls=[],results=[];
- const f=fixture({resume(v,pip,n){calls.push([pip,n]);v.paused=false;},onResult:(...args)=>results.push(args)});
- f.recovery.pip();f.v.paused=true;f.tick(120);f.v.paused=true;f.tick(330);
- assert.deepEqual(calls,[[true,1]]);assert.deepEqual(results,[]);
- f.tick(550);assert.deepEqual(calls,[[true,1],[true,2]]);
- f.v.currentTime+=1;f.tick(1200);assert.deepEqual(results,[[true,'pip progress']]);
-});
-test('two accepted plays followed by pause or a frozen frame are not success',()=>{
+test('a real re-pause ends PiP recovery without a second play, a frozen frame also fails',()=>{
  for(const paused of [true,false]){
   const results=[],f=fixture({onResult:(...args)=>results.push(args)});
-  f.recovery.pip();f.v.paused=true;f.tick(120);f.v.paused=true;f.tick(880);
-  f.v.paused=paused;f.tick(1200);assert.equal(f.plays(),2);
+  f.recovery.pip();f.v.paused=true;f.tick(120);f.v.paused=paused;
+  f.tick(2080);assert.equal(f.plays(),1);
   assert.deepEqual(results,[[false,'pip progress']]);
+ }
+});
+test('PiP measures uninterrupted playback and expires without a retry',()=>{
+ const results=[],f=fixture({onResult:(...args)=>results.push(args)});
+ f.recovery.pip();f.tick(2199);assert.equal(f.recovery.keepPlaying(f.v),true);
+ f.v.currentTime+=2;f.tick(1);assert.equal(f.recovery.keepPlaying(f.v),false);
+ assert.equal(f.plays(),0);assert.deepEqual(results,[[true,'pip progress']]);
+});
+test('only live PiP intent on the same node, source and URL can suppress page pause',()=>{
+ for(const change of [f=>f.recovery.cancel(),f=>f.replace(),f=>f.v.currentSrc='other',f=>f.v.ended=true,
+  f=>f.v.error=true,f=>f.v.isConnected=false,f=>f.url('https://m.youtube.com/watch?v=2'),f=>f.recovery.transition()]){
+  const f=fixture();f.recovery.resize();assert.equal(f.recovery.keepPlaying(f.v),false);
+  f.recovery.pip();assert.equal(f.recovery.keepPlaying(f.v),true);
+  change(f);assert.equal(f.recovery.keepPlaying(f.v),false);
  }
 });
 test('user pause after a brief PiP resume cancels the later attempt',()=>{

@@ -280,7 +280,11 @@
   for(const type of ['blur','resize','orientationchange'])window.addEventListener(type,()=>{touch=null;lastTap=null;clearDrag();});
   for(const [event,signal] of [['flowview-pip-watching','watching'],['flowview-pip-page-pause','page pause()'],['pause','media pause event']]){
     document.addEventListener(event,e=>{
-      if(requestedMode==='pip'&&e.target===selectedVideo)post({type:'pipSignal',signal});
+      if(!active||!port||requestedMode!=='pip'||e.target!==selectedVideo)return;
+      if(event==='flowview-pip-page-pause'&&e.cancelable&&viewportPlayback.keepPlaying(e.target)){
+        e.preventDefault();
+        post({type:'pipSignal',signal:'page pause suppressed'});
+      }else post({type:'pipSignal',signal});
     },true);
   }
   for(const type of ['play','pause','ended'])document.addEventListener(type,reportMedia,true);

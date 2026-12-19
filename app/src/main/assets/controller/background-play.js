@@ -18,8 +18,8 @@
     if(event.target===window&&inPip())event.stopImmediatePropagation();
   },true);
 
-  // Only observe the selected element. Never reject a pause or retain
-  // page data, URLs or call stacks in diagnostics.
+  // Ask the controller synchronously before the selected video actually
+  // pauses. With no live controller or no matching intent, pause normally.
   let observed=null,restore=()=>{};
   document.addEventListener('flowview-pip-watch',event=>{
     const v=event.target;
@@ -28,8 +28,8 @@
     const original=v.pause,own=Object.getOwnPropertyDescriptor(v,'pause');
     if(typeof original!=='function'||own)return;
     function pause(...args){
-      if(this===v&&observed===v&&inPip()&&!v.paused)
-        v.dispatchEvent(new Event('flowview-pip-page-pause',{bubbles:true}));
+      if(this===v&&observed===v&&inPip()&&!v.paused&&
+         !v.dispatchEvent(new Event('flowview-pip-page-pause',{bubbles:true,cancelable:true})))return;
       return Reflect.apply(original,this,args);
     }
     try{Object.defineProperty(v,'pause',{configurable:true,writable:true,value:pause});}
