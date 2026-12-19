@@ -232,10 +232,18 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
             @Override public void onCanGoForward(GeckoSession source,boolean value){if(main){canForward=value;PlaybackService.setCanGoForward(value);forwardButton.setEnabled(value);forwardButton.setAlpha(value?1f:0.35f);}}
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession source,GeckoSession.NavigationDelegate.LoadRequest r){
                 Uri u=Uri.parse(r.uri);String scheme=u.getScheme();
+                if(main && foreground && shouldOpenBrowser(currentUrl,r.uri,r.hasUserGesture,r.isDirectNavigation)){
+                    if(openBrowser(u))return GeckoResult.deny();
+                    // HTTPS can still load in Gecko. Never enable cleartext in SatiMod.
+                    if("http".equals(scheme)){
+                        toast("ブラウザーを起動できません。リンクを長押ししてコピーできます");
+                        return GeckoResult.deny();
+                    }
+                }
                 if("https".equals(scheme)||"about".equals(scheme)||"moz-extension".equals(scheme))return GeckoResult.allow();
                 if(main)toast("このリンクはSatiModでは開けません");return GeckoResult.deny();
             }
-            @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession source,String uri){return GeckoResult.fromValue(openAuxiliary("ページ · "+displayOrigin(uri),null,false));}
+            @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession source,String uri){return GeckoResult.fromValue(openAuxiliary("ページ · "+displayOrigin(uri),null,true));}
             @Override public GeckoResult<String> onLoadError(GeckoSession source,String uri,WebRequestError error){
                 if(main){progress.setVisibility(viewing.videoOnly()||geminiPanel!=null?View.GONE:View.INVISIBLE);toast("ページを読み込めませんでした。接続を確認し、メニューから再読み込みしてください。");}
                 return null; // Preserve Gecko's certificate and network error handling.
@@ -549,6 +557,29 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         new MaterialAlertDialogBuilder(this).setTitle("ページを更新しますか？").setMessage("再生位置や入力中の内容が変わることがあります。")
                 .setPositiveButton("更新",(d,w)->{if(fullscreen)leaveFullScreen();session.reload();}).setNegativeButton("やめる",null).show();
     }
+    static boolean shouldOpenBrowser(String page,String url,boolean gesture,boolean direct){
+        if(!gesture || direct || !isYoutube(page) || !isWebLink(url))return false;
+        Uri target=Uri.parse(url);
+        // Preserve YouTube's redirect checks and keep Google sign-in in this session.
+        if(isYoutube(url))return "/redirect".equals(target.getPath());
+        return !"https".equals(target.getScheme()) || !"accounts.google.com".equals(target.getHost());
+    }
+    private boolean openBrowser(Uri uri){
+        Intent intent=new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE);
+        try{
+            startActivity(intent.setPackage("com.android.chrome"));
+            return true;
+        }catch(android.content.ActivityNotFoundException | SecurityException unavailable){
+            // Hand YouTube redirects back to Gecko to avoid relaunching SatiMod.
+            if(isYoutube(uri.toString()))return false;
+            try{
+                startActivity(intent.setPackage(null));
+                return true;
+            }catch(android.content.ActivityNotFoundException | SecurityException noHandler){
+                return false;
+            }
+        }
+    }
     private static boolean isWebLink(String value){
         try{if(value==null||value.length()>8192)return false;java.net.URI u=java.net.URI.create(value);
             return ("https".equals(u.getScheme())||"http".equals(u.getScheme()))&&u.getHost()!=null&&u.getRawUserInfo()==null;
@@ -589,20 +620,23 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         attachedExtensions.add(ext);
         ext.setActionDelegate(new WebExtension.ActionDelegate(){
             @Override public void onBrowserAction(WebExtension e,GeckoSession s,WebExtension.Action action){if(s==null||s==session)actions.put(e.id,action);}
-            @Override public GeckoResult<GeckoSession> onTogglePopup(WebExtension e,WebExtension.Action action){return GeckoResult.fromValue(openAuxiliary(extensionName(e),null,true));}
-            @Override public GeckoResult<GeckoSession> onOpenPopup(WebExtension e,WebExtension.Action action){return GeckoResult.fromValue(openAuxiliary(extensionName(e),null,true));}
+            @Override public GeckoResult<GeckoSession> onTogglePopup(WebExtension e,WebExtension.Action action){return GeckoResult.fromValue(openAuxiliary(extensionName(e),null,false));}
+            @Override public GeckoResult<GeckoSession> onOpenPopup(WebExtension e,WebExtension.Action action){return GeckoResult.fromValue(openAuxiliary(extensionName(e),null,false));}
         });
         ext.setTabDelegate(new WebExtension.TabDelegate(){
             @Override public GeckoResult<GeckoSession> onNewTab(WebExtension e,WebExtension.CreateTabDetails details){return GeckoResult.fromValue(openAuxiliary(extensionName(e),null,false));}
             @Override public void onOpenOptionsPage(WebExtension e){if(e.metaData!=null&&e.metaData.optionsPageUrl!=null)openAuxiliary(extensionName(e),e.metaData.optionsPageUrl,false);}
         });
     }
-    private GeckoSession openAuxiliary(String title,String url,boolean popup){
+    private GeckoSession openAuxiliary(String title,String url,boolean openedByGecko){
         Dialog dialog=new Dialog(this);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setBackgroundColor(BG);
         Button close=button("閉じる · "+title,dialog::dismiss);box.addView(close,new LinearLayout.LayoutParams(-1,dp(52)));
         GeckoView child=new GeckoView(this);box.addView(child,new LinearLayout.LayoutParams(-1,0,1));dialog.setContentView(box);
         // GeckoView marks extension popup sessions when it loads the action URL.
-        GeckoSession aux=new GeckoSession();configureSession(aux,false);aux.open(runtime);child.setSession(aux);
+        GeckoSession aux=new GeckoSession();configureSession(aux,false);
+        // NavigationDelegate.onNewSession requires an unopened session.
+        if(!openedByGecko)aux.open(runtime);
+        child.setSession(aux);
         auxiliaryDialogs.put(aux,dialog);auxiliaryLabels.put(aux,close);
         dialog.setOnDismissListener(d->{aux.close();auxiliary.remove(dialog);auxiliaryDialogs.remove(aux);auxiliaryLabels.remove(aux);});auxiliary.add(dialog);dialog.show();
         if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*0.88));
