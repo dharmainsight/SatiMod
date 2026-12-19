@@ -21,6 +21,15 @@
   const full = () => !!fakeFull || (!!document.fullscreenElement && !nativeExitPending);
   function post(message) { try { port?.postMessage(message); } catch (_) {} }
   const viewportPlayback=globalThis.FlowViewportPlayback.create({video,location:()=>location.href,
+    resume:(v,pip,attempt)=>{
+      if(pip&&requestedMode==='pip'&&attempt===1&&
+         !v.dispatchEvent(new Event('flowview-pip-resume',{bubbles:true,cancelable:true}))){
+        post({type:'pipPlayer',route:'player'});
+        return;
+      }
+      if(pip)post({type:'pipPlayer',route:'video'});
+      return v.play();
+    },
     onResult:(ok,reason)=>post({type:'viewportRecovery',ok,reason})});
   // Capture before the site's resize handlers can pause the current video.
   const resized=()=>{viewportPlayback.resize();fitCompactPlayer();reportFullscreenVideo();};

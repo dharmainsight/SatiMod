@@ -1,5 +1,7 @@
 package jp.flowview.android;
 
+import android.app.RemoteAction;
+import android.graphics.drawable.Icon;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -54,7 +56,7 @@ public final class PlaybackService extends Service {
     private AudioFocusRequest focus;
     private boolean hasFocus,resumeAfterFocus;
 
-    static void note(String event){if(events.size()>=24)events.removeFirst();events.addLast((SystemClock.elapsedRealtime()/1000)+" "+event);}
+    static void note(String event){if(events.size()>=48)events.removeFirst();events.addLast((SystemClock.elapsedRealtime()/1000)+" "+event);}
     static String diagnostics(){return "Android API "+Build.VERSION.SDK_INT+"\nmode="+presentation.mode()+" revision="+presentation.revision()+" playing="+playing+" bridge="+(port!=null)+" engine="+(engine!=null&&engine.isActive())+"\n"+String.join("\n",events);}
     static boolean controllerConnected(){return port!=null;}
     static String presentationMode(){return presentation.mode();}
@@ -90,6 +92,7 @@ public final class PlaybackService extends Service {
                             syncPresentation();if(pendingTransport!=null)command(pendingTransport);
                         }else if("media".equals(type))pageState(message.optBoolean("playing"));
                         else if("interaction".equals(type)){cancelPipTransition();pendingTransport=null;}
+                        else if("pipPlayer".equals(type))note("PiP resume: "+message.optString("route"));
                         else if("viewportRecovery".equals(type))note(message.optString("reason","resize")+" recovery: "+message.optBoolean("ok"));
                         else if("playResult".equals(type)){pendingTransport=null;note(message.optBoolean("ok")?"video play accepted":"video play failed: "+message.optString("error","unknown"));if(!message.optBoolean("ok")&&instance!=null)instance.publish();}
                         else if("position".equals(type)){
@@ -202,6 +205,15 @@ public final class PlaybackService extends Service {
         if(!sent&&engine!=null&&engine.isActive())engine.play();
     }
     private void stopPlayback(){resumeAfterFocus=false;pause();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+    static RemoteAction pipControl(Context context,boolean playing){
+        String label=playing?"一時停止":"再生";
+        Icon icon=Icon.createWithResource(context,playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play);
+        Intent intent=new Intent(context,PlaybackService.class).setAction(playing?PAUSE:PLAY)
+                .putExtra("pipRevision",presentation.revision()).setIdentifier("pip-"+presentation.revision());
+        PendingIntent control=PendingIntent.getService(context,playing?40:41,intent,
+                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new RemoteAction(icon,label,label,control);
+    }
     private PendingIntent action(String name,int id){return PendingIntent.getService(this,id,new Intent(this,PlaybackService.class).setAction(name),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
 
     @Override public void onCreate(){
@@ -223,7 +235,7 @@ public final class PlaybackService extends Service {
                 .setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener(change->{
                     if(change==AudioManager.AUDIOFOCUS_GAIN){hasFocus=true;if(resumeAfterFocus){resumeAfterFocus=false;play();}else if(!playing){audio.abandonAudioFocusRequest(focus);hasFocus=false;}}
-                    else {hasFocus=false;resumeAfterFocus=playing&&(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK);pause();}
+                    else {note("audio focus change="+change);hasFocus=false;resumeAfterFocus=playing&&(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK);pause();}
                 }).build();
         IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(noisy,filter);
@@ -251,6 +263,16 @@ public final class PlaybackService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(browser==null){stopSelf();return START_NOT_STICKY;}
         String action=intent==null?null:intent.getAction();
+        if(intent!=null&&intent.hasExtra("pipRevision")){
+            if(!"pip".equals(presentation.mode())||!presentation.accepts(intent.getLongExtra("pipRevision",-1))){
+                if(!playing&&startId==1)stopSelfResult(startId);
+                return START_NOT_STICKY;
+            }
+            note(PLAY.equals(action)?"PiP button play":"PiP button pause");
+            // Publish on the media callback. Publishing the old paused state here
+            // would abandon audio focus before Gecko can acknowledge play.
+            if(PLAY.equals(action)&&startId>1){play();return START_NOT_STICKY;}
+        }
         if(STOP.equals(action)){stopPlayback();return START_NOT_STICKY;}
         if(PAUSE.equals(action)){resumeAfterFocus=false;pause();}else if(PLAY.equals(action))play();
         publish();return START_NOT_STICKY;
