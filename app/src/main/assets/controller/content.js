@@ -32,7 +32,7 @@
     },
     onResult:(ok,reason)=>post({type:'viewportRecovery',ok,reason})});
   // Capture before the site's resize handlers can pause the current video.
-  const resized=()=>{viewportPlayback.resize();fitCompactPlayer();reportFullscreenVideo();};
+  const resized=()=>{if(requestedMode!=='pip')viewportPlayback.resize();fitCompactPlayer();reportFullscreenVideo();};
   function captureLeave(){if(requestedMode==='full')viewportPlayback.captureLeave();}
   window.addEventListener('blur',captureLeave);
   window.addEventListener('resize',resized,true);
@@ -219,7 +219,7 @@
     try {
       port=browser.runtime.connectNative('flowview');
       port.onMessage.addListener(handle);
-      port.onDisconnect.addListener(()=>{port=null;clearTimeout(reconnectTimer);if(active)reconnectTimer=setTimeout(connect,2000);});
+      port.onDisconnect.addListener(()=>{viewportPlayback.cancel();port=null;clearTimeout(reconnectTimer);if(active)reconnectTimer=setTimeout(connect,2000);});
       post({type:'ready',controllerVersion:browser.runtime.getManifest?.()?.version||'',geometryProtocol:2});
     } catch (_) { clearTimeout(reconnectTimer);if(active)reconnectTimer=setTimeout(connect,2000); }
   }
@@ -278,13 +278,24 @@
     requestPresentation(document.fullscreenElement?'full':'inline');
   },true);
   for(const type of ['blur','resize','orientationchange'])window.addEventListener(type,()=>{touch=null;lastTap=null;clearDrag();});
+  for(const type of ['ended','error','emptied'])document.addEventListener(type,e=>{
+    if(requestedMode==='pip'&&e.target===selectedVideo)viewportPlayback.cancel();
+  },true);
+  let suppressed=0;
   for(const [event,signal] of [['flowview-pip-watching','watching'],['flowview-pip-page-pause','page pause()'],['pause','media pause event']]){
     document.addEventListener(event,e=>{
       if(!active||!port||requestedMode!=='pip'||e.target!==selectedVideo)return;
+      if(event==='pause')viewportPlayback.mediaPaused(e.target);
       if(event==='flowview-pip-page-pause'&&e.cancelable&&viewportPlayback.keepPlaying(e.target)){
         e.preventDefault();
-        post({type:'pipSignal',signal:'page pause suppressed'});
-      }else post({type:'pipSignal',signal});
+        // Repeated site requests should not evict the initial transition from diagnostics.
+        suppressed++;
+        if(suppressed<=4||(suppressed&(suppressed-1))===0)
+          post({type:'pipSignal',signal:'page pause suppressed x'+suppressed});
+      }else{
+        suppressed=0;
+        post({type:'pipSignal',signal});
+      }
     },true);
   }
   for(const type of ['play','pause','ended'])document.addEventListener(type,reportMedia,true);
