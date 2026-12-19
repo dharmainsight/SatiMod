@@ -92,6 +92,7 @@ public final class PlaybackService extends Service {
                             syncPresentation();if(pendingTransport!=null)command(pendingTransport);
                         }else if("media".equals(type))pageState(message.optBoolean("playing"));
                         else if("interaction".equals(type)){cancelPipTransition();pendingTransport=null;}
+                        else if("pipSignal".equals(type))note("PiP "+message.optString("signal"));
                         else if("pipPlayer".equals(type))note("PiP resume: "+message.optString("route"));
                         else if("viewportRecovery".equals(type))note(message.optString("reason","resize")+" recovery: "+message.optBoolean("ok"));
                         else if("playResult".equals(type)){pendingTransport=null;note(message.optBoolean("ok")?"video play accepted":"video play failed: "+message.optString("error","unknown"));if(!message.optBoolean("ok")&&instance!=null)instance.publish();}
@@ -128,8 +129,8 @@ public final class PlaybackService extends Service {
             @Override public void onActivated(GeckoSession s,org.mozilla.geckoview.MediaSession media){engine=media;note("media activated");}
             @Override public void onDeactivated(GeckoSession s,org.mozilla.geckoview.MediaSession media){if(engine==media){engine=null;note("media deactivated");if(port==null)state(false);}}
             @Override public void onPlay(GeckoSession s,org.mozilla.geckoview.MediaSession media){engine=media;state(true);}
-            @Override public void onPause(GeckoSession s,org.mozilla.geckoview.MediaSession media){state(false);}
-            @Override public void onStop(GeckoSession s,org.mozilla.geckoview.MediaSession media){state(false);}
+            @Override public void onPause(GeckoSession s,org.mozilla.geckoview.MediaSession media){if("pip".equals(presentation.mode()))note("Gecko paused");state(false);}
+            @Override public void onStop(GeckoSession s,org.mozilla.geckoview.MediaSession media){if("pip".equals(presentation.mode()))note("Gecko stopped");state(false);}
             @Override public void onMetadata(GeckoSession s,org.mozilla.geckoview.MediaSession media,org.mozilla.geckoview.MediaSession.Metadata metadata){setTitle(metadata.title);}
             @Override public void onPositionState(GeckoSession s,org.mozilla.geckoview.MediaSession media,org.mozilla.geckoview.MediaSession.PositionState value){
                 position=Double.isFinite(value.position)&&value.position>=0?(long)(value.position*1000):PlaybackState.PLAYBACK_POSITION_UNKNOWN;
@@ -181,7 +182,7 @@ public final class PlaybackService extends Service {
         }
         pause();stopRunning();disconnectController();browser=null;engine=null;return false;
     }
-    static void pause(){cancelPipTransition();pendingTransport="pause";command("pause");if(engine!=null)engine.pause();state(false);}
+    static void pause(){if("pip".equals(presentation.mode()))note("service pause request");cancelPipTransition();pendingTransport="pause";command("pause");if(engine!=null)engine.pause();state(false);}
     static void stop(){pause();stopRunning();}
     private void play(){cancelPipTransition();resumeAfterFocus=false;playInternal();}
     private boolean acquireFocus(){
