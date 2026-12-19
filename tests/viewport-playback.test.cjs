@@ -87,10 +87,10 @@ test('a real re-pause ends PiP recovery without a second play, a frozen frame al
   assert.deepEqual(results,[[false,'pip progress']]);
  }
 });
-test('PiP measures uninterrupted playback and expires without a retry',()=>{
+test('PiP ends the retry timer at 2.2s but keeps the same playback intent',()=>{
  const results=[],f=fixture({onResult:(...args)=>results.push(args)});
  f.recovery.pip();f.tick(2199);assert.equal(f.recovery.keepPlaying(f.v),true);
- f.v.currentTime+=2;f.tick(1);assert.equal(f.recovery.keepPlaying(f.v),false);
+ f.v.currentTime+=2;f.tick(1);assert.equal(f.recovery.keepPlaying(f.v),true);
  assert.equal(f.plays(),0);assert.deepEqual(results,[[true,'pip progress']]);
 });
 test('only live PiP intent on the same node, source and URL can suppress page pause',()=>{
@@ -104,4 +104,19 @@ test('only live PiP intent on the same node, source and URL can suppress page pa
 test('user pause after a brief PiP resume cancels the later attempt',()=>{
  const f=fixture();f.recovery.pip();f.v.paused=true;f.tick(120);
  f.recovery.cancel();f.v.paused=true;f.tick(2200);assert.equal(f.plays(),1);
+});
+
+test('long-running PiP needs no timer or automatic replay and drops intent on stop',()=>{
+ for(const stop of [f=>f.recovery.cancel(),f=>f.recovery.transition(),f=>f.replace(),f=>f.v.ended=true,
+  f=>f.v.error=true,f=>f.v.currentSrc='other',f=>f.url('https://m.youtube.com/watch?v=2'),
+  f=>{f.v.paused=true;f.recovery.mediaPaused(f.v);f.v.paused=false;}]){
+  const f=fixture();f.recovery.pip();f.v.currentTime+=3;f.tick(3000);
+  f.recovery.resize();f.tick(3600000);
+  assert.equal(f.recovery.keepPlaying(f.v),true);
+  stop(f);assert.equal(f.recovery.keepPlaying(f.v),false);assert.equal(f.plays(),0);
+ }
+});
+test('failed PiP play cannot protect a later unrelated play',()=>{
+ const f=fixture();f.reject();f.v.paused=true;f.recovery.pipPlay();f.tick(3000);
+ f.v.paused=false;assert.equal(f.recovery.keepPlaying(f.v),false);assert.equal(f.plays(),1);
 });

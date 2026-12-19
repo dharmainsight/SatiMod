@@ -61,10 +61,23 @@ test('PiP traces a page pause once, passes it through and restores the original 
  }finally{w.close();}
 });
 
-test('PiP intercepts six page pauses before playback stops, but honors Android pause and exit',async()=>{
+test('PiP keeps playing past 2.2s and honors Android pause, resume and exit',async()=>{
  const {window:w}=new JSDOM('<video></video>',{url:'https://m.youtube.com/watch?v=test',runScripts:'outside-only',pretendToBeVisual:true});
  try{
   let handle,paused=false,pauses=0,plays=0;
+  let time=0,id=0;
+  const timers=new Map();
+  w.performance.now=()=>time;
+  w.setTimeout=(fn,ms)=>{timers.set(++id,{fn,at:time+ms});return id;};
+  w.clearTimeout=i=>timers.delete(i);
+  function advance(ms){
+   const end=time+ms;
+   for(const [key,t] of [...timers].sort((a,b)=>a[1].at-b[1].at)){
+    if(t.at>end||!timers.delete(key))continue;
+    time=t.at;t.fn();
+   }
+   time=end;
+  }
   const messages=[],v=w.document.querySelector('video');
   w.browser={runtime:{connectNative:()=>({onMessage:{addListener(fn){handle=fn;}},
     onDisconnect:{addListener(){}},postMessage:m=>messages.push(m)})}};
@@ -77,11 +90,15 @@ test('PiP intercepts six page pauses before playback stops, but honors Android p
   handle({command:'presentation',mode:'full',revision:1});
   handle({command:'preparePip'});
   handle({command:'presentation',mode:'pip',revision:2});
-  for(let i=0;i<6;i++)v.pause();
-  assert.equal(messages.filter(m=>m.signal==='page pause suppressed').length,6);
+  for(let i=0;i<40;i++){v.currentTime+=0.25;advance(250);v.pause();}
+  assert.ok(messages.some(m=>m.signal==='page pause suppressed x32'));
+  assert.ok(messages.some(m=>m.reason==='pip progress'&&m.ok));
   assert.equal(pauses,0);assert.equal(plays,0);assert.equal(paused,false);
   handle({command:'pause'});assert.equal(paused,true);assert.equal(pauses,1);
-  handle({command:'preparePipPlay',revision:2});v.play();v.pause();assert.equal(paused,false);
+  handle({command:'preparePipPlay',revision:2});v.play();
+  for(let i=0;i<40;i++){v.currentTime+=0.25;advance(250);v.pause();}
+  assert.equal(paused,false);assert.equal(plays,1);
+  assert.equal(messages.filter(m=>m.reason==='pip progress'&&m.ok).length,2);
   handle({command:'cancelPlaybackRecovery'});v.pause();assert.equal(paused,true);
   handle({command:'play'});v.pause();assert.equal(paused,false);
   handle({command:'presentation',mode:'full',revision:3});v.pause();assert.equal(paused,true);
