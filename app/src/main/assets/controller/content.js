@@ -126,6 +126,8 @@
   }
   function clearPresentation() {
     clearDrag();
+    if(document.documentElement.getAttribute('data-flowview-presentation')==='pip')
+      document.dispatchEvent(new Event('flowview-pip-unwatch'));
     if(fakeFull){fakeFull.removeAttribute('data-flowview-full');fakeFull=null;}
     document.querySelectorAll('[data-flowview-ancestor]').forEach(el=>el.removeAttribute('data-flowview-ancestor'));
     document.documentElement.removeAttribute('data-flowview-presentation');
@@ -150,8 +152,12 @@
     if(fakeFull!==el){clearPresentation();fakeFull=el;}
     // CSS owns only our attributes. Never overwrite YouTube's live inline style.
     el.setAttribute('data-flowview-full','');syncAncestors(el);
+    const wasPip=document.documentElement.getAttribute('data-flowview-presentation')==='pip';
     document.documentElement.setAttribute('data-flowview-presentation',mode);
-    if(mode==='pip')exitNative();
+    if(mode==='pip'){
+      v.dispatchEvent(new Event('flowview-pip-watch',{bubbles:true}));
+      exitNative();
+    }else if(wasPip)document.dispatchEvent(new Event('flowview-pip-unwatch'));
     return true;
   }
   function exit() {
@@ -272,6 +278,11 @@
     requestPresentation(document.fullscreenElement?'full':'inline');
   },true);
   for(const type of ['blur','resize','orientationchange'])window.addEventListener(type,()=>{touch=null;lastTap=null;clearDrag();});
+  for(const [event,signal] of [['flowview-pip-watching','watching'],['flowview-pip-page-pause','page pause()'],['pause','media pause event']]){
+    document.addEventListener(event,e=>{
+      if(requestedMode==='pip'&&e.target===selectedVideo)post({type:'pipSignal',signal});
+    },true);
+  }
   for(const type of ['play','pause','ended'])document.addEventListener(type,reportMedia,true);
   for(const type of ['loadedmetadata','resize','emptied'])document.addEventListener(type,reportFullscreenVideo,true);
   function markPlayers() {

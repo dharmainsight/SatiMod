@@ -3,6 +3,47 @@
   'use strict';
   if(window.top!==window)return;
   const viewing=()=>location.pathname==='/watch'||location.pathname.startsWith('/shorts/');
+  // Android PiP is still visible when Home owns keyboard focus. Keep the
+  // actual OS focus and all element-level events (including text inputs).
+  const inPip=()=>viewing()&&document.documentElement?.getAttribute('data-flowview-presentation')==='pip';
+  const nativeFocus=document.hasFocus;
+  if(typeof nativeFocus==='function'){
+    try{
+      Object.defineProperty(document,'hasFocus',{configurable:true,writable:true,value:function(){
+        return (this===document&&inPip())||nativeFocus.call(this);
+      }});
+    }catch(_){}
+  }
+  window.addEventListener('blur',event=>{
+    if(event.target===window&&inPip())event.stopImmediatePropagation();
+  },true);
+
+  // Only observe the selected element. Never reject a pause or retain
+  // page data, URLs or call stacks in diagnostics.
+  let observed=null,restore=()=>{};
+  document.addEventListener('flowview-pip-watch',event=>{
+    const v=event.target;
+    if(!inPip()||!(v instanceof HTMLVideoElement)||!v.isConnected||v===observed)return;
+    restore();
+    const original=v.pause,own=Object.getOwnPropertyDescriptor(v,'pause');
+    if(typeof original!=='function'||own)return;
+    function pause(...args){
+      if(this===v&&observed===v&&inPip()&&!v.paused)
+        v.dispatchEvent(new Event('flowview-pip-page-pause',{bubbles:true}));
+      return Reflect.apply(original,this,args);
+    }
+    try{Object.defineProperty(v,'pause',{configurable:true,writable:true,value:pause});}
+    catch(_){return;}
+    observed=v;
+    restore=()=>{
+      observed=null;
+      if(Object.getOwnPropertyDescriptor(v,'pause')?.value===pause)Reflect.deleteProperty(v,'pause');
+      restore=()=>{};
+    };
+    v.dispatchEvent(new Event('flowview-pip-watching',{bubbles:true}));
+  },true);
+  document.addEventListener('flowview-pip-unwatch',()=>restore(),true);
+  window.addEventListener('pagehide',()=>restore(),true);
   // Keep the site's player state in sync with the media element in PiP.
   document.addEventListener('flowview-pip-resume',event=>{
     const v=event.target;
