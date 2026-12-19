@@ -188,6 +188,16 @@ public final class PlaybackService extends Service {
     }
     private void playInternal(){
         if(!acquireFocus())return;
+        // PiP controls are explicit Android media actions. Prefer Gecko's media
+        // session and let the page retry only if the same video remains paused.
+        if("pip".equals(presentation.mode())&&engine!=null&&engine.isActive()){
+            if(browser!=null)browser.setActive(true);
+            try{send(new JSONObject().put("command","preparePipPlay").put("revision",presentation.revision()));}
+            catch(org.json.JSONException ignored){}
+            note("PiP play: engine");
+            engine.play();
+            return;
+        }
         pendingTransport="play";boolean sent=command("play");note("play command: "+(sent?"page":"engine"));
         if(!sent&&engine!=null&&engine.isActive())engine.play();
     }

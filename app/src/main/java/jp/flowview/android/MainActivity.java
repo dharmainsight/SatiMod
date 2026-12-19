@@ -436,6 +436,10 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
     }
     // Auto-enter is configured in PiP params. UserLeaveHint also fires for non-PiP UI;
     // only an actual OS transition (or the explicit PiP action) changes presentation.
+    @Override protected void onUserLeaveHint(){
+        if(fullscreen&&playing&&!viewing.inPipOrEntering())PlaybackService.command("captureLeave");
+        super.onUserLeaveHint();
+    }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused)resetFullscreenSwipe();
