@@ -44,6 +44,21 @@
   },true);
   document.addEventListener('flowview-pip-unwatch',()=>restore(),true);
   window.addEventListener('pagehide',()=>restore(),true);
+  // A suppressed pause can leave the player paused while the video runs.
+  // Reconcile once after PiP, without pausing or seeking the video.
+  document.addEventListener('flowview-pip-sync',event=>{
+    const v=event.target;
+    if(!viewing()||inPip()||!(v instanceof HTMLVideoElement)||!v.isConnected||
+       v.paused||v.ended||v.error)return;
+    const p=v.closest('.html5-video-player, #movie_player');
+    if(!p||p.querySelectorAll('video').length!==1)return;
+    try{
+      if(p.getPlayerState?.()===2&&typeof p.playVideo==='function'){
+        p.playVideo();
+        event.preventDefault();
+      }
+    }catch(_){}
+  },true);
   // Keep the site's player state in sync with the media element in PiP.
   document.addEventListener('flowview-pip-resume',event=>{
     const v=event.target;

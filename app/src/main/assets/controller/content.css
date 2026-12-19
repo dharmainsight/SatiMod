@@ -36,3 +36,12 @@ html [data-flowview-drag][data-flowview-settle] { transition: transform 180ms ea
   height: 100% !important; max-height: 100% !important; min-height: 0 !important;
   object-fit: contain !important;
 }
+
+/* Keep the native button's placement and hit area when its Play icon is stale. */
+button.player-control-play-pause-icon[data-flowview-pause] > * { opacity: 0 !important; }
+button.player-control-play-pause-icon[data-flowview-pause] {
+  background-image: linear-gradient(white,white),linear-gradient(white,white) !important;
+  background-size: 10% 40%,10% 40% !important;
+  background-position: 39% center,61% center !important;
+  background-repeat: no-repeat !important;
+}
