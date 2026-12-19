@@ -24,6 +24,8 @@
     onResult:(ok,reason)=>post({type:'viewportRecovery',ok,reason})});
   // Capture before the site's resize handlers can pause the current video.
   const resized=()=>{viewportPlayback.resize();fitCompactPlayer();reportFullscreenVideo();};
+  function captureLeave(){if(requestedMode==='full')viewportPlayback.captureLeave();}
+  window.addEventListener('blur',captureLeave);
   window.addEventListener('resize',resized,true);
   window.visualViewport?.addEventListener('resize',resized);
   for(const type of ['pointerdown','touchstart','keydown','click'])document.addEventListener(type,e=>{
@@ -167,11 +169,18 @@
       case 'settings': gestures=message.gestures !== false;nativeFullscreenSwipe=message.nativeFullscreenSwipe===true;touch=null;lastTap=null;clearDrag();markPlayers();break;
       case 'fullscreenDrag':previewDrag(message);break;
       case 'fullscreen':requestPresentation(full()?'inline':'full');break;
-      case 'preparePip':viewportPlayback.transition();break;
+      case 'captureLeave':captureLeave();break;
+      case 'preparePip':viewportPlayback.pip();break;
+      case 'preparePipPlay':
+        if(requestedMode==='pip'&&message.revision===presentationRevision)viewportPlayback.pipPlay();
+        break;
       case 'cancelPlaybackRecovery':viewportPlayback.cancel();break;
       case 'presentation':
         if(!['inline','full','pip'].includes(message.mode)||!Number.isSafeInteger(message.revision)||message.revision<presentationRevision)break;
-        if(message.mode!==requestedMode)viewportPlayback.transition();
+        if(message.mode!==requestedMode){
+          if(message.mode==='pip')viewportPlayback.pip();
+          else viewportPlayback.transition();
+        }
         presentationRevision=message.revision;pendingRequest=null;touch=null;lastTap=null;clearDrag();
         {const ok=message.mode==='inline'?(exit(),true):enter(message.mode);
         fitCompactPlayer();
@@ -179,7 +188,10 @@
       case 'state':reportFull();reportMedia();reportFullscreenVideo();break;
       case 'cancelGesture':touch=null;lastTap=null;clearDrag();break;
       case 'music':window.postMessage({channel:'flowview-music-command',command:message.data},location.origin);break;
-      case 'play':viewportPlayback.cancel();playVideo();break;
+      case 'play':
+        if(requestedMode==='pip')viewportPlayback.pipPlay();
+        else viewportPlayback.cancel();
+        playVideo();break;
       case 'pause':viewportPlayback.cancel();if(v)v.pause();reportMedia();break;
       case 'exit':requestPresentation('inline');break;
       case 'playpause': viewportPlayback.cancel();post({type:'interaction'});if(v){if(v.paused)playVideo();else {v.pause();reportMedia();}}break;

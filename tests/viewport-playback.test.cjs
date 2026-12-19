@@ -54,3 +54,27 @@ test('a replacement source cannot inherit a resize snapshot when PiP starts',()=
 test('Shorts resize does not arm recovery or erase an explicit PiP transition',()=>{
  const f=fixture();f.url('https://m.youtube.com/shorts/abc');f.recovery.transition();f.v.paused=true;f.recovery.resize();f.tick(120);assert.equal(f.plays(),1);
 });
+
+test('Home remembers fullscreen playback across a pause before PiP and a resize',()=>{
+ const f=fixture();f.recovery.captureLeave();f.v.paused=true;f.recovery.resize();
+ f.tick(300);assert.equal(f.plays(),0);
+ f.recovery.pip();f.tick(120);assert.equal(f.plays(),1);assert.equal(f.v.currentTime,53);
+});
+test('focus loss alone, expired snapshots and explicit pauses never start playback',()=>{
+ for(const change of [f=>f.tick(1201),f=>f.recovery.cancel(),f=>f.replace(),f=>f.v.currentSrc='other',f=>f.url('https://m.youtube.com/watch?v=2')]){
+  const f=fixture();f.recovery.captureLeave();f.v.paused=true;change(f);f.recovery.pip();f.tick(3000);assert.equal(f.plays(),0);
+ }
+ const f=fixture();f.v.paused=true;f.recovery.captureLeave();f.recovery.pip();f.tick(3000);assert.equal(f.plays(),0);
+});
+test('explicit PiP play backs up a failed media action but never duplicates a successful one',()=>{
+ for(const success of [true,false]){
+  const f=fixture();f.v.paused=true;f.recovery.pipPlay();if(success)f.v.paused=false;
+  f.tick(2200);assert.equal(f.plays(),success?0:1);
+ }
+});
+test('PiP play retries are bounded and cancelled by pause or media change',()=>{
+ for(const change of [f=>f.recovery.cancel(),f=>f.replace(),f=>f.v.currentSrc='other',f=>f.v.ended=true]){
+  const f=fixture();f.v.paused=true;f.recovery.pipPlay();change(f);f.tick(3000);assert.equal(f.plays(),0);
+ }
+ const f=fixture();f.reject();f.v.paused=true;f.recovery.pipPlay();f.tick(3000);assert.equal(f.plays(),2);
+});
