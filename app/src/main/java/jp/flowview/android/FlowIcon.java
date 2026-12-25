@@ -14,6 +14,9 @@ final class FlowIcon extends Drawable {
     private void line(Canvas c,float...xy){Path path=new Path();path.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);c.drawPath(path,p);}
     @Override public void draw(Canvas c){c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);
         switch(name){
+            case "up":line(c,5,15,12,8,19,15);break;
+            case "down":line(c,5,9,12,16,19,9);break;
+            case "copy":c.drawRoundRect(8,8,20,21,2,2,p);line(c,4,16,4,3,15,3);break;
             case "back":line(c,14,5,7,12,14,19);break;
             case "forward":line(c,10,5,17,12,10,19);break;
             case "refresh":c.drawArc(4,4,20,20,45,280,false,p);line(c,20,4,20,10,14,10);break;

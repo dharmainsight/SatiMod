@@ -55,7 +55,7 @@ public class MusicPanelTest {
             Slider bass=(Slider)described(host.column,"60 Hzの音量、マイナス12からプラス12デシベル");assertNotNull(bass);assertEquals(4f,bass.getValue(),0f);
             int beforeBinding=commands.size();panel.update(new JSONObject().put("enabled",true).put("eq",new JSONArray("[0,0,0,0,0]")));assertEquals(beforeBinding,commands.size());assertEquals(0f,bass.getValue(),0f);
             Shadows.shadowOf(Looper.getMainLooper()).idle();layout(host.column,860);
-            assertSame(host.page,host.column.getChildAt(0));assertTrue(host.page.getHeight()>400);
+            assertSame(host.page,host.column.getChildAt(0));assertEquals(395,host.page.getHeight());
             int[] actions={MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP};
             for(int i=0;i<actions.length;i++){
                 MotionEvent e=MotionEvent.obtain(0,i*100,actions[i],100,240-i*60,0);host.column.dispatchTouchEvent(e);e.recycle();
@@ -69,6 +69,36 @@ public class MusicPanelTest {
             assertEquals("observe",commands.get(commands.size()-1).optString("action"));assertFalse(commands.get(commands.size()-1).optBoolean("value"));
         }
     }
+    @Test public void resizeKeepsPageAndStudioAttachedAndStopsAtBothEnds() {
+        try (var controller = Robolectric.buildActivity(Host.class).setup()) {
+            Host host = controller.get();
+            ArrayList<JSONObject> commands = new ArrayList<>();
+            MusicPanel music = new MusicPanel(host, commands::add, c -> {}, () -> {}, () -> {});
+            music.show(host.column);
+            int count = commands.size();
+            View studio = host.column.getChildAt(1);
+            View up = described(studio, "パネルを広げる");
+            View down = described(studio, "パネルを縮める");
+            layout(host.column, 790);
+            assertEquals(360, studio.getHeight());
+            up.performClick();
+            layout(host.column, 790);
+            assertEquals(480, studio.getHeight());
+            assertEquals(240, host.page.getHeight());
+            assertFalse(up.isEnabled());
+            down.performClick();
+            assertTrue(up.isEnabled());
+            down.performClick();
+            layout(host.column, 610);
+            assertEquals(180, studio.getHeight());
+            assertEquals(360, host.page.getHeight());
+            assertFalse(down.isEnabled());
+            assertSame(studio, host.column.getChildAt(1));
+            assertSame(host.page, host.column.getChildAt(0));
+            assertEquals(count, commands.size());
+        }
+    }
+
     @Test public void transportControlsStayAboveScrollableMusicSettings() throws Exception {
         try(var controller=Robolectric.buildActivity(Host.class).setup()){
             Host host=controller.get();layout(host.column,860);

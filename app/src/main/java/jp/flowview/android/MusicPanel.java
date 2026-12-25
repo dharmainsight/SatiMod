@@ -28,6 +28,7 @@ final class MusicPanel {
         if(isShowing())return;
         parent=host;panel=ui.column();panel.setBackground(ui.shape(FlowUi.SURFACE,24));panel.setPadding(ui.dp(12),ui.dp(4),ui.dp(12),ui.dp(8));
         LinearLayout heading=ui.row();heading.addView(ui.title("Music Studio",20),new LinearLayout.LayoutParams(0,-2,1));
+        ui.splitControls(heading, panel);
         heading.addView(ui.icon("close","音楽パネルを閉じる",this::dismiss,false),new LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)));panel.addView(heading);
         LinearLayout player=ui.row();MaterialButton back=ui.button("−10秒",null,()->transport.accept("back10"),false),next=ui.button("+10秒",null,()->transport.accept("next10"),false);
         play=ui.icon(playing?"pause":"play",playing?"一時停止":"再生",()->transport.accept("playpause"),true);
@@ -54,15 +55,11 @@ final class MusicPanel {
         }
         equalizer.addView(ui.button("フラットに戻す","refresh",()->command("eq",equalizerValues(new int[5])),false));body.addView(equalizer);ui.gap(body,12);
         body.addView(ui.button("原曲のキー・テンポに戻す","refresh",()->command("reset",null),false),new LinearLayout.LayoutParams(-1,ui.dp(48)));ui.gap(body,8);
-        parent.addView(panel,Math.max(0,parent.getChildCount()-1),new LinearLayout.LayoutParams(-1,height()));
-        parent.addOnLayoutChangeListener(sizeChanged);command("enable",true);command("query",null);
+        parent.addView(panel,Math.max(0,parent.getChildCount()-1),new LinearLayout.LayoutParams(-1,0,1));
+        command("enable",true);command("query",null);
     }
-    private int height(){int available=parent.getHeight()-parent.getPaddingTop()-parent.getPaddingBottom();if(available<=0)available=ui.a.getResources().getDisplayMetrics().heightPixels;return Math.min(ui.dp(360),Math.max(1,Math.round(available*.45f)));}
-    private final View.OnLayoutChangeListener sizeChanged=(v,l,t,r,b,ol,ot,or,ob)->{
-        if(panel==null)return;int h=height();if(panel.getLayoutParams().height!=h){panel.getLayoutParams().height=h;panel.requestLayout();}
-    };
     void dismiss(){
-        if(panel==null)return;parent.removeOnLayoutChangeListener(sizeChanged);parent.removeView(panel);panel=null;parent=null;play=null;command("observe",false);
+        if(panel==null)return;parent.removeView(panel);panel=null;parent=null;play=null;command("observe",false);
     }
     void playback(boolean value){playing=value;if(play!=null){play.setIcon(new FlowIcon(value?"pause":"play",FlowUi.INK,ui.dp(24)));play.setContentDescription(value?"一時停止":"再生");}}
     void update(JSONObject state){
