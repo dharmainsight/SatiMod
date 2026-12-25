@@ -650,7 +650,7 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         if(url!=null)aux.loadUri(url);return aux;
     }
     private void extensionsMenu(){
-        FlowUi.Sheet sheet=ui.sheet("拡張機能","いつもの視聴に、好きな機能を。",610);Dialog d=sheet.dialog;
+        FlowUi.Sheet sheet=ui.resizableSheet("拡張機能");Dialog d=sheet.dialog;
         ScrollView scroll=new ScrollView(this);LinearLayout body=ui.column();scroll.addView(body);sheet.body.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
         LinearLayout music=ui.card();LinearLayout heading=ui.row();heading.addView(ui.icon("music","内蔵の音楽ツール",()->{d.dismiss();showMusic();},true),new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout words=ui.column();words.addView(ui.title("Music Studio",20));ui.gap(words,5);words.addView(ui.text("内蔵 · 追加インストール不要",12,MINT));LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(14);heading.addView(words,wp);music.addView(heading);ui.gap(music,14);music.addView(ui.text("再生中のキーとテンポを、±で好みに調整できます。",14,FlowUi.MUTED));ui.gap(music,16);music.addView(ui.button("音楽ツールを開く","music",()->{d.dismiss();showMusic();},true),new LinearLayout.LayoutParams(-1,dp(48)));body.addView(music);ui.gap(body,16);

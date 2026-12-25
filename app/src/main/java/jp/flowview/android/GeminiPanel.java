@@ -28,7 +28,9 @@ final class GeminiPanel {
         origin.setSingleLine(true);
         origin.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         bar.addView(origin, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(ui.button("動画URLをコピー", null, () -> copy.accept(videoUrl), false));
+        bar.addView(ui.icon("copy", "動画URLをコピー", () -> copy.accept(videoUrl), false),
+                new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+        ui.splitControls(bar, panel);
         bar.addView(ui.icon("close", "Geminiを閉じる", close, false),
                 new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
         panel.addView(bar);
