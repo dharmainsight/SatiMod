@@ -181,7 +181,7 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
         web=new GeckoView(this);web.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);web.setOverScrollMode(View.OVER_SCROLL_NEVER);web.setBackgroundColor(BG);column.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         toolbar=ui.row();toolbar.setBackground(ui.shape(FlowUi.SURFACE,26));toolbar.setPadding(dp(5),dp(5),dp(5),dp(5));toolbar.setElevation(dp(4));
         MaterialButton back=ui.nav("back","戻る",this::back,false);forwardButton=ui.nav("forward","進む",this::forward,false);forwardButton.setEnabled(false);forwardButton.setAlpha(.35f);
-        Button[] buttons={back,forwardButton,ui.nav("refresh","更新",this::confirmReload,false),ui.nav("music","音楽",this::showMusic,true),ui.nav("extensions","拡張",this::extensionsMenu,false),ui.nav("more","メニュー",this::menu,false)};
+        Button[] buttons={back,forwardButton,ui.nav("refresh","更新",this::confirmReload,false),ui.nav("music","音楽",this::showMusic,true),ui.nav("gemini","Gemini",this::openGemini,false),ui.nav("more","メニュー",this::menu,false)};
         for(int i=0;i<buttons.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(60),i==3?1.2f:1);lp.setMargins(dp(1),0,dp(1),0);toolbar.addView(buttons[i],lp);}
         LinearLayout.LayoutParams dock=new LinearLayout.LayoutParams(-1,dp(70));dock.setMargins(dp(10),dp(8),dp(10),dp(8));column.addView(toolbar,dock);
         rotatedContent=new FullscreenRotationLayout(this,root);
@@ -483,11 +483,11 @@ public final class MainActivity extends AppCompatActivity implements PlaybackSer
     }
     private void menu(){
         String gesture=prefs.getBoolean("gestures",true)?"動画ジェスチャー：ON → OFF":"動画ジェスチャー：OFF → ON";
-        new MaterialAlertDialogBuilder(this).setTitle("SatiMod").setItems(new String[]{"URLを開く / 貼り付ける","動画を共有する","Geminiを下半分で開く","ページの先頭へ",gesture,"ページを再読み込みする","使い方・このアプリについて","再生の診断","再生の操作","YouTubeホームへ",fullscreenStatus.menuTitle()},(d,w)->{
+        new MaterialAlertDialogBuilder(this).setTitle("SatiMod").setItems(new String[]{"URLを開く / 貼り付ける","動画を共有する","拡張","ページの先頭へ",gesture,"ページを再読み込みする","使い方・このアプリについて","再生の診断","再生の操作","YouTubeホームへ",fullscreenStatus.menuTitle()},(d,w)->{
             switch(w){
                 case 0:openInput();break;
                 case 1:startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,currentUrl),"動画を共有"));break;
-                case 2:openGemini();break;
+                case 2:extensionsMenu();break;
                 case 3:command("top");break;
                 case 4:prefs.edit().putBoolean("gestures",!prefs.getBoolean("gestures",true)).apply();sendSettings();break;
                 case 5:confirmReload();break;

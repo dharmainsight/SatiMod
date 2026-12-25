@@ -24,6 +24,17 @@ final class FlowIcon extends Drawable {
             case "minus":line(c,5,12,19,12);break;
             case "music":line(c,9,17,9,5,20,3,20,15);c.drawOval(3,15,9,20,p);c.drawOval(14,13,20,18,p);line(c,9,9,20,7);break;
             case "extensions":line(c,4,10,4,4,10,4);c.drawArc(10,1,16,7,180,180,false,p);line(c,16,4,20,4,20,10);c.drawArc(17,10,23,16,270,180,false,p);line(c,20,16,20,20,14,20);c.drawArc(8,17,14,23,0,-180,false,p);line(c,8,20,4,20,4,16);c.drawArc(1,10,7,16,90,-180,false,p);break;
+            case "gemini": {
+                Path star = new Path();
+                star.moveTo(12, 2);
+                star.quadTo(13, 11, 22, 12);
+                star.quadTo(13, 13, 12, 22);
+                star.quadTo(11, 13, 2, 12);
+                star.quadTo(11, 11, 12, 2);
+                star.close();
+                c.drawPath(star, p);
+                break;
+            }
             case "more":p.setStyle(Paint.Style.FILL);for(int x:new int[]{5,12,19})c.drawCircle(x,12,1.6f,p);p.setStyle(Paint.Style.STROKE);break;
             case "play":line(c,8,4,20,12,8,20,8,4);break;
             case "pause":line(c,8,5,8,19);line(c,16,5,16,19);break;
