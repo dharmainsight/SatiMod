@@ -160,6 +160,32 @@ test('short viewport fits the same watch player and removes compact styles on ex
   assert.equal(f.player.getAttribute('style'),'position:relative');
  }finally{f.close();}
 });
+test('compact sizing follows only the current video path and updates when its dimensions arrive',()=>{
+ const f=fixture();try{
+  const {w,v,player}=f,outer=w.document.createElement('div'),wrapper=w.document.createElement('div');
+  outer.id='player-container-id';wrapper.style.cssText='max-height:146px;overflow:hidden';
+  player.before(outer);outer.append(wrapper);wrapper.append(player);
+  outer.getBoundingClientRect=()=>({width:400,top:40});
+  const height=()=>w.document.documentElement.style.getPropertyValue('--flowview-compact-height');
+  const marked=()=>Array.from(w.document.querySelectorAll('[data-flowview-compact-player]'));
+  w.innerHeight=274;w.dispatchEvent(new w.Event('resize'));
+  assert.deepEqual(marked(),[outer,wrapper,player,v]);
+  assert.equal(height(),'225px');
+  Object.defineProperties(v,{videoWidth:{value:2000},videoHeight:{value:1000,writable:true}});
+  v.dispatchEvent(new w.Event('loadedmetadata'));assert.equal(height(),'200px');
+  v.videoHeight=1500;v.dispatchEvent(new w.Event('resize'));assert.equal(height(),'226px');
+  for(const mode of ['pip','full']){
+   f.send({command:'presentation',mode});
+   assert.deepEqual(marked(),[]);assert.equal(height(),'');
+   f.send({command:'presentation',mode:'inline'});
+   assert.deepEqual(marked(),[outer,wrapper,player,v]);
+  }
+  w.innerHeight=420;w.dispatchEvent(new w.Event('resize'));
+  assert.deepEqual(marked(),[]);assert.equal(height(),'');
+  assert.equal(wrapper.style.maxHeight,'146px');assert.equal(wrapper.style.overflow,'hidden');
+  assert.equal(v.currentTime,53);assert.equal(f.plays(),0);
+ }finally{f.close();}
+});
 test('resize recovery is connected to page resize and native pause cancels it',async()=>{
  const f=fixture();try{
   f.w.dispatchEvent(new f.w.Event('resize'));f.v.pause();await new Promise(r=>setTimeout(r,160));

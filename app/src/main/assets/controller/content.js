@@ -73,11 +73,14 @@
     const height=window.visualViewport?.height||innerHeight,v=video();
     let targets=[],size=0;
     if(location.hostname==='m.youtube.com'&&location.pathname==='/watch'&&requestedMode==='inline'&&height<420&&v){
-      const p=player(v),container=v.closest('#player-container-id')||p,r=container.getBoundingClientRect();
+      const container=v.closest('#player-container-id')||player(v),r=container.getBoundingClientRect();
       const width=r.width||v.getBoundingClientRect().width,top=Math.max(0,r.top);
       if(width>0&&top<height){
-        const ratio=v.videoWidth>0?v.videoHeight/v.videoWidth:9/16;
-        size=Math.max(1,Math.min(width*ratio,height-top-8));targets=[...new Set([container,p])];
+        const ratio=v.videoWidth>0&&v.videoHeight>0?v.videoHeight/v.videoWidth:9/16;
+        size=Math.max(1,Math.min(width*ratio,height-top-8));
+        // A shorter overflow-hidden wrapper can clip the picture above the player bottom.
+        targets.push(container);
+        for(let el=v;el!==container;el=el.parentElement)targets.push(el);
       }
     }
     for(const el of previous)if(!targets.includes(el))el.removeAttribute('data-flowview-compact-player');
@@ -351,7 +354,10 @@
     },true);
   }
   for(const type of ['play','pause','ended'])document.addEventListener(type,reportMedia,true);
-  for(const type of ['loadedmetadata','resize','emptied'])document.addEventListener(type,reportFullscreenVideo,true);
+  for(const type of ['loadedmetadata','resize','emptied'])document.addEventListener(type,e=>{
+    if(requestedMode==='inline'&&e.target instanceof HTMLVideoElement)fitCompactPlayer();
+    reportFullscreenVideo();
+  },true);
   function markPlayers() {
     for(const el of document.querySelectorAll('[data-flowview-gesture]')) if(!gestures || isShort())el.removeAttribute('data-flowview-gesture');
     if(requestedMode!=='inline')enter(requestedMode);
